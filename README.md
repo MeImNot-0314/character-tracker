@@ -1,6 +1,6 @@
 # Character Tracker
 
-A simple plugin to track how a character changes during a story. Keep several versions of a text in one note and flip between them.
+A simple plugin to track how character changes during a story. Keep several versions in one note and jump between them whenever you want!
 
 Made with Claude (AI/LLM).
 
@@ -19,24 +19,26 @@ Run the command **Insert versions block**, or type it yourself:
 ````markdown
 ```versions
 === Childhood
-Shy, afraid of horses.
+Just a shy boy
 
-=== After the tournament
-Speaks up for his friend.
+=== ???
+???
+
+=== Ever after
+MOTIVATION
 ```
 ````
 
-Each line starting with `===` begins a new version. Press `Esc` or `Ctrl/Cmd+Enter` to finish editing (with Vim mode on, use `Ctrl/Cmd+Enter`).
+Each line starting with `===` begins a new version.
 
 ## Limitations
 
-- Undo works while you are editing a version. After you switch to another one, `Ctrl+Z` inside the block no longer reverts that edit.
 - Blocks inside lists or quotes can't be saved.
 - Text above the first `===` line is kept in the note but not shown.
 - Desktop only for now: not tested on mobile.
 - The editor relies on an internal Obsidian API, so an Obsidian update may break it. The plugin then tries to fall back to a plain text field.
 
-If you disable the plugin, your text stays in the note as a code block.
+If you disable the plugin, all text will stay in the note as a code block.
 
 ## Feedback
 
