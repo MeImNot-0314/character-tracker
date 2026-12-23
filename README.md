@@ -39,6 +39,7 @@ Second version
 Each line starting with `===` begins a new version.
 
 ## Extra info
+
 - If you disable the plugin, all text will stay in the note as a code block.
 - If plugin for some reason fails to save, it will try to copy to clipboard
 - Text above the first `===` line is kept in the note but not shown.
@@ -47,8 +48,9 @@ Each line starting with `===` begins a new version.
 
 ## Credits
 
-The technique for embedding Obsidian's editor comes from [TaskNotes](https://github.com/callumalpass/tasknotes) by Callum Alpass (MIT), which builds on an example by Fevol.
-
+The editor technique is adapted from [TaskNotes](https://github.com/callumalpass/tasknotes)  by Callum Alpass.
+TaskNotes is licensed under the MIT License.
+Copyright (c) 2025 Callum Alpass.
 ## License
 
 MIT
