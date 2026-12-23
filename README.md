@@ -7,10 +7,10 @@ Made with Claude (AI/LLM).
 ## Features
 
 - A timeline of labeled points under the text, one per version
-- Click the text to edit it in Obsidian's own editor, so formatting, paragraphs and pasting work as usual
+- Start and finish editing text with a single click
 - Duplicate or delete a version
 - Double-click a point to rename it, drag points to reorder them
-- Everything is stored as plain text in your note
+- Everything is stored as plain text in the same note
 
 ## UI Examples
 
@@ -40,16 +40,10 @@ Each line starting with `===` begins a new version.
 
 ## Extra info
 - If you disable the plugin, all text will stay in the note as a code block.
-- If plugin for some reason fail to save, it will try to copy to clipboard
+- If plugin for some reason fails to save, it will try to copy to clipboard
 - Text above the first `===` line is kept in the note but not shown.
 - Desktop only: not tested on mobile. And no support for it
 - The editor relies on an internal Obsidian API, so an Obsidian update may break it. The plugin then tries to fall back to a plain text field.
-
-
-
-## Feedback
-
-If you have any ideas, let me know. I might add them if they're useful or interesting.
 
 ## Credits
 
