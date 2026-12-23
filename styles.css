@@ -1,0 +1,36 @@
+.vs-root { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 0 16px; }
+.vs-content { min-height: 4em; }
+.vs-nav { display: flex; align-items: flex-start; gap: 8px; border-top: 1px solid var(--background-modifier-border); padding: 10px 0 8px; }
+.vs-track { position: relative; display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+.vs-root button.vs-point, .vs-root div.vs-point {
+  position: relative; flex: 1 0 80px; min-width: 80px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 6px; height: auto; padding: 4px; background: transparent; box-shadow: none; border: none; cursor: pointer;
+}
+.vs-point::before { content: ""; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: var(--background-modifier-border); }
+.vs-point:first-child::before { left: 50%; }
+.vs-point:last-child::before { right: 50%; }
+.vs-point:only-child::before { display: none; }
+.vs-dot { position: relative; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; background: var(--background-primary); border: 2px solid var(--text-faint); }
+.vs-point.is-passed .vs-dot { border-color: var(--interactive-accent); }
+.vs-point.is-active .vs-dot { border-color: var(--interactive-accent); background: var(--interactive-accent); transform: scale(1.3); }
+.vs-label { font-size: var(--font-ui-smaller); color: var(--text-muted); white-space: normal; text-align: center; line-height: 1.2; }
+/* Длинное название: не больше двух строк, дальше многоточие */
+.vs-label { max-width: 100%; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.vs-point.is-active .vs-label { color: var(--text-normal); font-weight: 600; }
+.vs-root button.vs-arrow { flex: none; cursor: pointer; }
+.vs-root button.vs-arrow:disabled { opacity: 0.3; cursor: default; }
+.vs-point.is-target .vs-label { outline: 2px dashed var(--interactive-accent); border-radius: 4px; }
+.vs-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 0 10px; }
+.vs-root button.vs-tool { font-size: var(--font-ui-smaller); cursor: pointer; }
+.vs-root button.vs-tool:disabled { opacity: 0.3; cursor: default; }
+.vs-field { width: 100%; }
+.vs-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
+.vs-content { cursor: text; }
+.vs-root textarea.vs-editor { display: block; width: 100%; min-height: 4em; margin: 8px 0; padding: 8px; resize: none; overflow: hidden; font-family: var(--font-text); font-size: inherit; line-height: var(--line-height-normal); }
+.vs-root input.vs-name { width: 100%; min-width: 0; text-align: center; font-size: var(--font-ui-smaller); }
+.vs-root .vs-edit-only { display: none; }
+.vs-root.is-editing .vs-tools .vs-tool { display: none; }
+.vs-root.is-editing .vs-tools .vs-edit-only { display: inline-flex; }
+.vs-native .cm-editor { height: auto; min-height: 0; }
+.vs-native .cm-sizer { min-height: 0; max-width: none; margin: 0; padding-bottom: 0; }
+.vs-native .cm-content { min-height: 1.5em; padding-top: 0; padding-bottom: 0; }
