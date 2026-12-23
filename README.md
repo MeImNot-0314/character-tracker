@@ -23,16 +23,13 @@ Made with Claude (AI/LLM).
 Run the command **Insert versions block**, or type it yourself:
 
 ````markdown
-```versions
-=== Childhood
-Just a shy boy
+````versions
+=== Stage 1
+First version
 
-=== ???
-???
-
-=== Ever after
-MOTIVATION
-```
+=== Stage 2
+Second version
+````
 ````
 
 Each line starting with `===` begins a new version.
