@@ -4,7 +4,11 @@ A simple plugin to track how character changes during a story. Keep several vers
 
 Made with Claude (AI/LLM).
 
-![Switching between versions](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/First.gif)
+![First](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/First.gif)
+
+![Second](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/Second.gif)
+
+![Third](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/Third.gif)
 
 ## Features
 
