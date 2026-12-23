@@ -38,14 +38,14 @@ Second version
 
 Each line starting with `===` begins a new version.
 
-## Limitations
-
-- Blocks inside lists or quotes can't be saved.
+## Extra info
+- If you disable the plugin, all text will stay in the note as a code block.
+- If plugin for some reason fail to save, it will try to copy to clipboard
 - Text above the first `===` line is kept in the note but not shown.
-- Desktop only for now: not tested on mobile.
+- Desktop only: not tested on mobile. And no support for it
 - The editor relies on an internal Obsidian API, so an Obsidian update may break it. The plugin then tries to fall back to a plain text field.
 
-If you disable the plugin, all text will stay in the note as a code block.
+
 
 ## Feedback
 
