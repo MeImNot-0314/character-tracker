@@ -4,12 +4,6 @@ A simple plugin to track how character changes during a story. Keep several vers
 
 Made with Claude (AI/LLM).
 
-![First](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/First.gif)
-
-![Second](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/Second.gif)
-
-![Third](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/Third.gif)
-
 ## Features
 
 - A timeline of labeled points under the text, one per version
@@ -17,6 +11,14 @@ Made with Claude (AI/LLM).
 - Duplicate or delete a version
 - Double-click a point to rename it, drag points to reorder them
 - Everything is stored as plain text in your note
+
+## UI Previews
+
+![ ](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/First.gif)
+
+![ ](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/Second.gif)
+
+![ ](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/Third.gif)
 
 ## Usage
 
