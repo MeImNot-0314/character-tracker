@@ -194,7 +194,7 @@ class ConfirmModal extends Modal {
   }
 }
 
-module.exports = class VersionSliderPlugin extends Plugin {
+module.exports = class CharacterTrackerPlugin extends Plugin {
   onload() {
     // Какая версия открыта в каждом блоке (помнится, пока Obsidian запущен)
     this.opened = new Map();
@@ -454,7 +454,7 @@ module.exports = class VersionSliderPlugin extends Plugin {
       try {
         editor = this.createNativeEditor(box, ctx.sourcePath, original, () => session?.field === box && session.finish());
       } catch (error) {
-        console.error("Version slider: родной редактор не открылся", error);
+        console.error("Character Tracker: родной редактор не открылся", error);
         box.remove();
         new Notice("The Obsidian editor failed to open, using a plain text field.");
       }
