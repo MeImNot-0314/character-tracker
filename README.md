@@ -23,13 +23,15 @@ Made with Claude (AI/LLM).
 Run the command **Insert versions block**, or type it yourself:
 
 ````markdown
-````versions
+
+```versions
 === Stage 1
 First version
 
 === Stage 2
 Second version
-````
+```
+
 ````
 
 Each line starting with `===` begins a new version.
