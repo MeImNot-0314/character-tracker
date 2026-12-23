@@ -12,7 +12,7 @@ Made with Claude (AI/LLM).
 - Double-click a point to rename it, drag points to reorder them
 - Everything is stored as plain text in your note
 
-## UI Previews
+## UI Examples
 
 ![ ](https://raw.githubusercontent.com/MeImNot-0314/character-tracker/HEAD/gifs/First.gif)
 
