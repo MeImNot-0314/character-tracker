@@ -73,7 +73,6 @@ function findEditorClass(app, file) {
 // Ставит редактор в box. onDone вызывается по Esc и Ctrl+Enter
 function createEditor(app, EditorClass, box, file, value, onDone) {
   const { workspace } = app;
-  const previous = workspace.activeEditor;
   // Так редактор «представляется» Obsidian, чтобы команды и горячие клавиши шли в него
   const info = {
     app, file, editor: null, editMode: null, hoverPopover: null,
@@ -137,7 +136,9 @@ function createEditor(app, EditorClass, box, file, value, onDone) {
         if (hadOwn) workspace.setActiveLeaf = setActiveLeaf;
         else delete workspace.setActiveLeaf;
       }
-      if (workspace.activeEditor === info) workspace.activeEditor = previous;
+      // Только сброс: присвоить обратно обычную заметку Obsidian не даёт (молча игнорирует).
+      // После null он сам берёт открытую заметку
+      if (workspace.activeEditor === info) workspace.activeEditor = null;
       view.unload();
       view.destroy();
     },
@@ -380,7 +381,10 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       let release = () => {};
       root.addClass("is-editing");
       // Чтобы Obsidian не перехватывал щелчки и клавиши внутри поля
-      for (const type of ["mousedown", "click", "dblclick", "keydown", "paste", "cut", "copy", "drop", "contextmenu"]) {
+      const isolated = ["dblclick", "keydown", "paste", "cut", "copy", "drop"];
+      // Щелчки из родного редактора должны доходить до окна: по ним Obsidian закрывает свои меню
+      if (!native) isolated.push("mousedown", "click", "contextmenu");
+      for (const type of isolated) {
         field.addEventListener(type, (e) => e.stopPropagation());
       }
 
