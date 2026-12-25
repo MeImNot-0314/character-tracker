@@ -26,7 +26,11 @@
 .vs-field { width: 100%; }
 .vs-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
 .vs-content { cursor: text; }
-.vs-root textarea.vs-editor { display: block; width: 100%; min-height: 4em; margin: 8px 0; padding: 8px; resize: none; overflow: hidden; font-family: var(--font-text); font-size: inherit; line-height: var(--line-height-normal); }
+/* Отступ сверху и снизу задаёт сам контейнер, чтобы текст стоял одинаково при чтении и правке */
+.vs-content { box-sizing: border-box; padding: var(--p-spacing) 0; }
+.vs-content > div > :first-child { margin-top: 0; }
+.vs-content > div > :last-child { margin-bottom: 0; }
+.vs-root textarea.vs-editor { display: block; width: 100%; min-height: 4em; margin: -8px 0; padding: 8px; resize: none; overflow: hidden; font-family: var(--font-text); font-size: inherit; line-height: var(--line-height-normal); }
 .vs-root input.vs-name { width: 100%; min-width: 0; text-align: center; font-size: var(--font-ui-smaller); }
 .vs-root .vs-edit-only { display: none; }
 .vs-root.is-editing .vs-tools .vs-tool { display: none; }
