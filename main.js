@@ -73,7 +73,6 @@ function findEditorClass(app, file) {
 // Ставит редактор в box. onDone вызывается по Esc и Ctrl+Enter
 function createEditor(app, EditorClass, box, file, value, onDone) {
   const { workspace } = app;
-  const previous = workspace.activeEditor;
   // Так редактор «представляется» Obsidian, чтобы команды и горячие клавиши шли в него
   const info = {
     app, file, editor: null, editMode: null, hoverPopover: null,
@@ -126,9 +125,11 @@ function createEditor(app, EditorClass, box, file, value, onDone) {
 
   return {
     value: () => view.editor.getValue(),
-    focus() {
-      view.editor.focus();
-      view.editor.setCursor(view.editor.offsetToPos(view.editor.getValue().length));
+    focus: () => view.editor.focus(),
+    // Ставит курсор под точку щелчка. Звать после того, как редактор разложил текст
+    placeCursor(point) {
+      const { cm } = view.editor; // CodeMirror внутри редактора, тоже внутреннее API
+      if (cm) cm.dispatch({ selection: { anchor: cm.posAtCoords(point, false) } });
     },
     destroy() {
       app.keymap.popScope(scope);
@@ -137,11 +138,21 @@ function createEditor(app, EditorClass, box, file, value, onDone) {
         if (hadOwn) workspace.setActiveLeaf = setActiveLeaf;
         else delete workspace.setActiveLeaf;
       }
-      if (workspace.activeEditor === info) workspace.activeEditor = previous;
+      // Только сброс: присвоить обратно обычную заметку Obsidian не даёт (молча игнорирует).
+      // После null он сам берёт открытую заметку
+      if (workspace.activeEditor === info) workspace.activeEditor = null;
       view.unload();
       view.destroy();
     },
   };
+}
+
+// Ближайший прокручиваемый предок: в режиме чтения и в Live Preview он разный
+function findScroller(el) {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return null;
 }
 
 class TextModal extends Modal {
@@ -380,7 +391,10 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       let release = () => {};
       root.addClass("is-editing");
       // Чтобы Obsidian не перехватывал щелчки и клавиши внутри поля
-      for (const type of ["mousedown", "click", "dblclick", "keydown", "paste", "cut", "copy", "drop", "contextmenu"]) {
+      const isolated = ["dblclick", "keydown", "paste", "cut", "copy", "drop"];
+      // Щелчки из родного редактора должны доходить до окна: по ним Obsidian закрывает свои меню
+      if (!native) isolated.push("mousedown", "click", "contextmenu");
+      for (const type of isolated) {
         field.addEventListener(type, (e) => e.stopPropagation());
       }
 
@@ -425,11 +439,16 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       else show(target);
     };
 
-    const editText = () => {
+    const editText = (point) => {
       if (session) return;
       const index = current;
       const hint = hintLine();
       const original = versions[index].text;
+      // Пока текст меняется на редактор, блок не должен схлопнуться, а заметка — уехать
+      const scroller = findScroller(root);
+      const scrollTop = scroller?.scrollTop;
+      const keepScroll = () => { if (scroller) scroller.scrollTop = scrollTop; };
+      content.style.minHeight = content.offsetHeight + "px";
       if (child) owner.removeChild(child);
       child = null;
       content.empty();
@@ -466,6 +485,17 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
           commit(text, target, cancel);
         }, true);
         editor.focus();
+        keepScroll();
+        // Два кадра: за первый редактор измеряет строки, после второго можно искать место щелчка
+        const win = box.ownerDocument.defaultView;
+        win.requestAnimationFrame(() =>
+          win.requestAnimationFrame(() => {
+            if (session?.field !== box) return;
+            keepScroll();
+            editor.placeCursor(point);
+            content.style.minHeight = "";
+          })
+        );
         return;
       }
 
@@ -491,6 +521,8 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       fit();
       area.focus({ preventScroll: true });
       area.setSelectionRange(area.value.length, area.value.length);
+      keepScroll();
+      content.style.minHeight = "";
     };
 
     const editName = (index) => {
@@ -539,7 +571,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       if (e.target.closest(".vs-root") !== root) return;
       if (e.target.closest("a, input, textarea, button, summary, label, img, audio, video, .internal-embed, .callout-title")) return;
       if (window.getSelection().toString()) return;
-      editText();
+      editText({ x: e.clientX, y: e.clientY });
     });
 
     // Если блок перерисовывается или заметку закрывают, набранное сохраняется
@@ -552,6 +584,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       if (child) owner.removeChild(child);
       child = owner.addChild(new MarkdownRenderChild(content));
       content.empty();
+      content.style.minHeight = "";
       const page = content.createDiv();
       MarkdownRenderer.render(this.app, versions[current].text, page, ctx.sourcePath, child);
 
