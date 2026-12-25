@@ -8,6 +8,45 @@ const LABEL_LINE = /^===\s+(.+?)\s*$/; // строка вида "=== Подпи�
 const trimBlank = (text) => text.replace(/^(\s*\n)+/, "").replace(/\s+$/, "");
 const normalize = (text) => text.replace(/\r/g, "").replace(/\s+$/, "");
 
+// Markdown сворачивает несколько пустых строк подряд в один отступ. Каждую лишнюю строку
+// возвращаем пустым блоком; внутри кода, формул и комментариев ничего не трогаем
+function keepBlankLines(text) {
+  // Отрицательный отступ гасит интервал предыдущего абзаца, чтобы он не посчитался дважды
+  const gap = (count) =>
+    '<div style="height: calc(' + count + ' * var(--line-height-normal) * 1em); margin-top: calc(-1 * var(--p-spacing))"></div>';
+  const out = [];
+  let fence = null; // чем закроется открытый блок кода
+  let math = false;
+  let comment = false;
+  let blank = 0;
+  for (const line of text.split("\n")) {
+    if (/^[ \t]*$/.test(line)) {
+      if (!fence && !math && !comment) blank++;
+      out.push(line);
+      continue;
+    }
+    // Перед строкой с отступом не вставляем: это разорвало бы вложенный список или код
+    if (blank > 1 && !/^[ \t]/.test(line)) out.push(gap(blank - 1), "");
+    blank = 0;
+    out.push(line);
+    if (fence) {
+      if (fence.test(line)) fence = null;
+      continue;
+    }
+    if (!math && !comment) {
+      const open = line.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/);
+      if (open) {
+        fence = new RegExp("^\\s*" + open[1][0] + "{" + open[1].length + ",}\\s*$");
+        continue;
+      }
+    }
+    const plain = line.replace(/(`+).*?\1/g, ""); // $$ и %% внутри `кода` не считаются
+    if (!comment && plain.split("$$").length % 2 === 0) math = !math;
+    if (!math && plain.split("%%").length % 2 === 0) comment = !comment;
+  }
+  return out.join("\n");
+}
+
 function parse(source) {
   const preamble = [];
   const versions = [];
@@ -557,7 +596,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       child = owner.addChild(new MarkdownRenderChild(content));
       content.empty();
       const page = content.createDiv();
-      MarkdownRenderer.render(this.app, versions[current].text, page, ctx.sourcePath, child);
+      MarkdownRenderer.render(this.app, keepBlankLines(versions[current].text), page, ctx.sourcePath, child);
 
       points.forEach((p, n) => {
         p.classList.toggle("is-active", n === current);
