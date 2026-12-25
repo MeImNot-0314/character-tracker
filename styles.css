@@ -38,3 +38,5 @@
 .vs-native .cm-editor { height: auto; min-height: 0; }
 .vs-native .cm-sizer { min-height: 0; max-width: none; margin: 0; padding-bottom: 0; }
 .vs-native .cm-content { min-height: 1.5em; padding-top: 0; padding-bottom: 0; }
+/* Редактор растёт вместе с текстом: место под полосу прокрутки не нужно */
+.vs-root .vs-native .cm-scroller { scrollbar-gutter: auto; overflow-y: auto; }
