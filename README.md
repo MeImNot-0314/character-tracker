@@ -47,6 +47,14 @@ A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can
 | `Ctrl + Z`  (while editing a version) | Undo current text changes in the current version only. Does not switch versions. |
 | `Ctrl + Z`  (cursor on the note) | Undo the last saved changes to the versions block, including text edits and structural changes such as renaming, duplicating, deleting, or reordering versions. |
 
+## Mouse & Timeline Controls
+
+- **Single-click** a timeline point to switch to that version.
+- **Double-click** a timeline point to rename it. Press `Enter` to confirm or `Esc` to cancel.
+- **Drag & drop** a timeline point to reorder versions.
+- **Duplicate button** creates a copy of the current version, including its text.
+- **Delete button** removes the current version. The last remaining version cannot be deleted.
+
 ## Extra info
 
 - Text is saved when you leave the Block/Note/Obsidian or use plugins buttons and timeline.
