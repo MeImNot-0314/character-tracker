@@ -52,7 +52,7 @@ A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can
 - **Single-click** a timeline point to switch to that version.
 - **Double-click** a timeline point to rename it. Press `Enter` to confirm or `Esc` to cancel.
 - **Drag & drop** a timeline point to reorder versions.
-- **Duplicate button** creates a copy of the current version, including its text.
+- **Duplicate button** creates a copy of the current version.
 - **Delete button** removes the current version. The last remaining version cannot be deleted.
 
 ## Extra info
