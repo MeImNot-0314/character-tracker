@@ -1,5 +1,5 @@
 const { Plugin, MarkdownRenderer, MarkdownRenderChild, MarkdownView, Modal, Notice, Scope, TFile } = require("obsidian");
-const { keymap } = require("@codemirror/view");
+const { keymap, EditorView } = require("@codemirror/view");
 const { Prec } = require("@codemirror/state");
 
 const LABEL_LINE = /^===\s+(.+?)\s*$/; // строка вида "=== Подпись" начинает новую версию
@@ -70,8 +70,24 @@ function findEditorClass(app, file) {
   }
 }
 
-// Ставит редактор в box. onDone вызывается по Esc и Ctrl+Enter
-function createEditor(app, EditorClass, box, file, value, onDone) {
+// Не даёт Obsidian вернуть фокус самой заметке, пока курсор внутри box. Возвращает функцию отмены
+function keepFocus(workspace, box) {
+  const hadOwn = Object.prototype.hasOwnProperty.call(workspace, "setActiveLeaf");
+  const setActiveLeaf = workspace.setActiveLeaf;
+  const guarded = function (leaf, ...rest) {
+    if (box.contains(box.ownerDocument.activeElement) && leaf?.view?.containerEl?.contains(box)) return;
+    return setActiveLeaf.call(this, leaf, ...rest);
+  };
+  workspace.setActiveLeaf = guarded;
+  return () => {
+    if (workspace.setActiveLeaf !== guarded) return;
+    if (hadOwn) workspace.setActiveLeaf = setActiveLeaf;
+    else delete workspace.setActiveLeaf;
+  };
+}
+
+// Ставит редактор в box. onChange вызывается при любом изменении текста
+function createEditor(app, EditorClass, box, file, value, onChange) {
   const { workspace } = app;
   // Так редактор «представляется» Obsidian, чтобы команды и горячие клавиши шли в него
   const info = {
@@ -79,15 +95,24 @@ function createEditor(app, EditorClass, box, file, value, onDone) {
     getMode: () => "source",
     onMarkdownScroll() {}, syncScroll() {}, showSearch() {},
   };
-  const done = () => { window.setTimeout(onDone); return true; };
+  // Esc и Ctrl+Enter убирают курсор из блока, а уход курсора сохраняет текст
+  const leave = () => {
+    window.setTimeout(() => box.contains(box.ownerDocument.activeElement) && box.ownerDocument.activeElement.blur());
+    return true;
+  };
   let menuClosed = false; // Esc, закрывший меню, не должен заодно закончить правку
 
   class VersionEditor extends EditorClass {
     buildLocalExtensions() {
-      const keys = [{ key: "Mod-Enter", run: done }];
+      const keys = [{ key: "Mod-Enter", run: leave }];
       // В режиме Vim клавиша Esc нужна самому редактору
-      if (!app.vault.getConfig?.("vimMode")) keys.push({ key: "Escape", run: () => menuClosed || done() });
-      return [...super.buildLocalExtensions(), Prec.highest(keymap.of(keys))];
+      if (!app.vault.getConfig?.("vimMode")) keys.push({ key: "Escape", run: () => menuClosed || leave() });
+      return [
+        ...super.buildLocalExtensions(),
+        Prec.highest(keymap.of(keys)),
+        // Чекбокс можно щёлкнуть без курсора в редакторе: тогда ухода фокуса не будет
+        EditorView.updateListener.of((update) => update.docChanged && onChange()),
+      ];
     }
   }
 
@@ -99,12 +124,20 @@ function createEditor(app, EditorClass, box, file, value, onDone) {
 
   const scope = new Scope(app.scope);
   scope.register(["Mod"], "Enter", () => true); // не открывать ссылку, а отдать клавиши редактору
+  let unguard = null;
+  const unfocus = () => {
+    app.keymap.popScope(scope);
+    unguard?.();
+    unguard = null;
+  };
   box.addEventListener("focusin", () => {
     app.keymap.popScope(scope);
     app.keymap.pushScope(scope);
     workspace.activeEditor = info;
+    // Перехват только на время, пока курсор здесь: редакторов в заметке может быть много
+    unguard ??= keepFocus(workspace, box);
   });
-  box.addEventListener("focusout", () => app.keymap.popScope(scope));
+  box.addEventListener("focusout", unfocus);
 
   const menuRef = workspace.on("editor-menu", (menu, editor) => {
     if (editor !== view.editor) return;
@@ -114,37 +147,69 @@ function createEditor(app, EditorClass, box, file, value, onDone) {
     });
   });
 
-  // Не даём Obsidian вернуть фокус самой заметке, пока идёт правка внутри неё
-  const hadOwn = Object.prototype.hasOwnProperty.call(workspace, "setActiveLeaf");
-  const setActiveLeaf = workspace.setActiveLeaf;
-  const guarded = function (leaf, ...rest) {
-    if (box.contains(box.ownerDocument.activeElement) && leaf?.view?.containerEl?.contains(box)) return;
-    return setActiveLeaf.call(this, leaf, ...rest);
+  // Команды снова идут в заметку
+  const release = () => {
+    unfocus();
+    // Только сброс: присвоить обратно обычную заметку Obsidian не даёт (молча игнорирует).
+    // После null он сам берёт открытую заметку
+    if (workspace.activeEditor === info) workspace.activeEditor = null;
   };
-  workspace.setActiveLeaf = guarded;
 
   return {
+    native: true,
     value: () => view.editor.getValue(),
     focus: () => view.editor.focus(),
-    // Ставит курсор под точку щелчка. Звать после того, как редактор разложил текст
-    placeCursor(point) {
-      const { cm } = view.editor; // CodeMirror внутри редактора, тоже внутреннее API
-      if (cm) cm.dispatch({ selection: { anchor: cm.posAtCoords(point, false) } });
-    },
+    release,
     destroy() {
-      app.keymap.popScope(scope);
+      release();
       workspace.offref(menuRef);
-      if (workspace.setActiveLeaf === guarded) {
-        if (hadOwn) workspace.setActiveLeaf = setActiveLeaf;
-        else delete workspace.setActiveLeaf;
-      }
-      // Только сброс: присвоить обратно обычную заметку Obsidian не даёт (молча игнорирует).
-      // После null он сам берёт открытую заметку
-      if (workspace.activeEditor === info) workspace.activeEditor = null;
       view.unload();
       view.destroy();
     },
   };
+}
+
+// Запасное поле на случай, если родной редактор не открылся
+function createTextarea(app, box, value) {
+  const area = box.createEl("textarea", { cls: "vs-editor" });
+  area.value = value;
+  const fit = () => {
+    area.style.height = "auto";
+    area.style.height = area.scrollHeight + 2 + "px";
+  };
+  area.addEventListener("input", fit);
+  area.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+      e.preventDefault();
+      area.blur();
+    }
+  });
+  // Область клавиш без родителя: горячие клавиши Obsidian не меняют заметку вне блока
+  const scope = new Scope();
+  const release = () => app.keymap.popScope(scope);
+  area.addEventListener("focus", () => {
+    release();
+    app.keymap.pushScope(scope);
+  });
+  area.addEventListener("blur", release);
+  fit();
+  return { native: false, value: () => area.value, focus: () => area.focus(), release, destroy: release };
+}
+
+// Не даёт Obsidian перехватывать щелчки и клавиши внутри поля
+function isolate(field, native) {
+  const types = ["dblclick", "keydown", "paste", "cut", "copy", "drop"];
+  // Щелчки из родного редактора должны доходить до окна: по ним Obsidian закрывает свои меню
+  if (!native) types.push("mousedown", "click", "contextmenu");
+  for (const type of types) field.addEventListener(type, (e) => e.stopPropagation());
+}
+
+// Уводит курсор заметки к блоку. Иначе после записи заметка прокручивается туда, где он стоял.
+// Внутрь блока ставить нельзя: Live Preview покажет вместо него код
+function parkCursor(editor, start, end) {
+  const free = (line) => line >= 0 && line < editor.lineCount() && !/^\s*(`{3}|~{3})/.test(editor.getLine(line));
+  if (free(end + 1)) editor.setCursor({ line: end + 1, ch: 0 });
+  else if (free(start - 1)) editor.setCursor({ line: start - 1, ch: editor.getLine(start - 1).length });
 }
 
 // Ближайший прокручиваемый предок: в режиме чтения и в Live Preview он разный
@@ -156,9 +221,9 @@ function findScroller(el) {
 }
 
 class TextModal extends Modal {
-  constructor(app, { title, value, onSave }) {
+  constructor(app, { title, value, onSave, onClosed }) {
     super(app);
-    Object.assign(this, { heading: title, value, onSave });
+    Object.assign(this, { heading: title, value, onSave, onClosed });
   }
 
   onOpen() {
@@ -185,13 +250,14 @@ class TextModal extends Modal {
   onClose() {
     if (this.confirmed) this.onSave(this.field.value);
     this.contentEl.empty();
+    this.onClosed?.();
   }
 }
 
 class ConfirmModal extends Modal {
-  constructor(app, text, onYes) {
+  constructor(app, text, onYes, onClosed) {
     super(app);
-    Object.assign(this, { text, onYes });
+    Object.assign(this, { text, onYes, onClosed });
   }
 
   onOpen() {
@@ -203,12 +269,18 @@ class ConfirmModal extends Modal {
       this.onYes();
     });
   }
+
+  onClose() {
+    this.onClosed?.();
+  }
 }
 
 module.exports = class CharacterTrackerPlugin extends Plugin {
   onload() {
     // Какая версия открыта в каждом блоке (помнится, пока Obsidian запущен)
     this.opened = new Map();
+    // Высота блока перед записью: пересозданный блок держит место, и экран не прыгает
+    this.heights = new Map();
 
     this.registerMarkdownCodeBlockProcessor("versions", (source, el, ctx) => this.renderBlock(source, el, ctx));
 
@@ -227,15 +299,15 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
     });
   }
 
-  createNativeEditor(box, path, value, onDone) {
+  createNativeEditor(box, path, value, onChange) {
     const found = this.app.vault.getAbstractFileByPath(path);
     const file = found instanceof TFile && found.extension === "md" ? found : this.app.vault.getMarkdownFiles()[0];
     this.editorClass ??= findEditorClass(this.app, file);
-    return createEditor(this.app, this.editorClass, box, file, value, onDone);
+    return createEditor(this.app, this.editorClass, box, file, value, onChange);
   }
 
   // Заменяет содержимое блока в заметке. Возвращает false, если блок не найден.
-  async writeBlock(path, oldSource, newSource, hint) {
+  async writeBlock(path, oldSource, newSource, hint, park) {
     const replace = (data) => {
       const eol = data.includes("\r\n") ? "\r\n" : "\n";
       const lines = data.split(/\r?\n/);
@@ -257,6 +329,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
         { line: r.found.start, ch: 0 },
         { line: r.found.end, ch: r.lines[r.found.end].length }
       );
+      if (park) parkCursor(view.editor, r.found.start, r.found.start + r.block.length - 1);
       return true;
     }
 
@@ -293,38 +366,138 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
     ctx.addChild(owner);
     let child = null;
 
+    let live = false; // блок стоит в Live Preview: вместо текста всегда редактор
+    let alive = true;
+    let editor = null;
+    let renaming = null; // открытое поле названия
+    let refused = null; // текст, о котором уже предупредили, что он не сохранён
+
     const prev = nav.createEl("button", { cls: "vs-arrow", text: "‹", attr: { "aria-label": "Previous version" } });
     const track = nav.createDiv({ cls: "vs-track" });
     const next = nav.createEl("button", { cls: "vs-arrow", text: "›", attr: { "aria-label": "Next version" } });
 
+    let lastHint = 0; // при закрытии блока номер строки уже не узнать
     const hintLine = () => {
       const info = ctx.getSectionInfo(el);
-      return info ? info.lineStart : 0;
+      if (info) lastHint = info.lineStart;
+      return lastHint;
     };
 
-    // Записывает новый список версий в заметку и перерисовывает блок
-    const save = async (newVersions, index, hint, unsavedText) => {
-      const newSource = normalize(serialize(preamble, newVersions));
+    const clean = (text) => trimBlank(text.replace(/\r/g, ""));
+    const splits = (text) => text.split("\n").some((line) => LABEL_LINE.test(line));
+
+    // Набранное в редакторе, если оно отличается от записанного, иначе null
+    const typedText = () => {
+      if (!editor) return null;
+      const raw = editor.value();
+      return clean(raw) === versions[current].text ? null : raw;
+    };
+
+    // Список версий вместе с набранным текстом. null: записывать его нельзя
+    const collect = () => {
+      const list = versions.slice();
+      const typed = typedText();
+      if (typed === null) return { list, typed };
+      const text = clean(typed);
+      if (splits(text)) {
+        new Notice("A line starting with === would split the version. Remove it to save.");
+        return null;
+      }
+      list[current] = { label: list[current].label, text };
+      return { list, typed };
+    };
+
+    const unmount = () => {
+      if (!editor) return;
+      const old = editor;
+      editor = null;
+      old.destroy();
+    };
+
+    // Единственное место, откуда идёт запись в заметку.
+    // park: перенести курсор заметки к блоку. Не нужно, когда его только что поставили щелчком в тексте заметки
+    const save = async (list, index, hint, typed, park = true) => {
+      const scroller = findScroller(root);
+      const scrollTop = scroller?.scrollTop;
+      const keepScroll = () => { if (scroller) scroller.scrollTop = scrollTop; };
+      const newSource = normalize(serialize(preamble, list));
+      const before = { source, versions, current };
       this.opened.set(keyOf(newSource), index);
-      if (await this.writeBlock(ctx.sourcePath, source, newSource, hint)) {
-        source = newSource;
-        versions = newVersions;
-        current = index;
-        draw();
+      const height = content.offsetHeight;
+      if (height) {
+        this.heights.set(keyOf(newSource), height);
+        content.style.minHeight = height + "px";
+      }
+      // Редактор убирается до записи: запись пересоздаёт блок, и он не должен сохранить то же дважды
+      unmount();
+      source = newSource;
+      versions = list;
+      current = index;
+      const written = this.writeBlock(ctx.sourcePath, before.source, newSource, hint, park);
+      // Obsidian прокручивает заметку не сразу, поэтому возвращаем место и через два кадра
+      const win = root.ownerDocument.defaultView;
+      keepScroll();
+      win.requestAnimationFrame(() => win.requestAnimationFrame(keepScroll));
+      if (await written) {
+        if (alive) draw();
         return;
       }
-      if (unsavedText !== undefined) await navigator.clipboard.writeText(unsavedText);
+      ({ source, versions, current } = before);
+      if (typed !== null) await navigator.clipboard.writeText(typed);
       new Notice(
         "Could not save: the block has changed, or it is inside a list or quote." +
-          (unsavedText !== undefined ? " Your text was copied to the clipboard." : "")
+          (typed !== null ? " Your text was copied to the clipboard." : "")
       );
+      if (alive) draw();
+    };
+
+    // Сохраняет набранное, когда курсор ушёл из блока
+    const settle = () => {
+      if (!alive || !editor) return;
+      const doc = root.ownerDocument;
+      // Фокус может уйти в меню, окно или подсказку: тогда правка не заканчивается
+      if (root.contains(doc.activeElement)) return;
+      if (doc.querySelector(".menu, .modal-container, .suggestion-container, .prompt")) return;
+      editor.release();
+      const typed = typedText();
+      if (typed === null || typed === refused) return;
+      const result = collect();
+      if (!result) {
+        refused = typed;
+        return;
+      }
+      // Фокус в тексте этой же заметки: пользователь сам выбрал, где стоять курсору.
+      // После Esc, Ctrl+Enter или ухода в другое место курсор остался бы на старой строке, и экран дёргался бы
+      const inNote = doc.activeElement?.closest(".cm-content")?.contains(root);
+      save(result.list, current, hintLine(), result.typed, !inNote);
+    };
+    const settleSoon = () => window.setTimeout(settle);
+    root.addEventListener("focusin", hintLine);
+    root.addEventListener("focusout", settleSoon);
+
+    // Переход на версию; набранное перед этим сохраняется
+    const go = (i) => {
+      const target = Math.max(0, Math.min(i, versions.length - 1));
+      if (renaming) return renaming.finish(false, target);
+      if (target === current) return;
+      const scroller = findScroller(root);
+      const scrollTop = scroller?.scrollTop;
+      if (typedText() === null) {
+        show(target);
+      } else {
+        const result = collect();
+        if (!result) return;
+        save(result.list, target, hintLine(), result.typed);
+      }
+      if (scroller) scroller.scrollTop = scrollTop;
     };
 
     const move = (from, to) => {
       if (to < 0 || to >= versions.length || from === to) return;
-      const list = versions.slice();
-      list.splice(to, 0, ...list.splice(from, 1));
-      save(list, to, hintLine());
+      const result = collect();
+      if (!result) return;
+      result.list.splice(to, 0, ...result.list.splice(from, 1));
+      save(result.list, to, hintLine(), result.typed);
     };
 
     const askName = (title, value, onName) =>
@@ -335,6 +508,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
           const name = text.trim();
           if (name) onName(name);
         },
+        onClosed: settleSoon,
       }).open();
 
     const addTool = (text, action) => {
@@ -347,9 +521,10 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       const index = current;
       const hint = hintLine();
       askName("Name of the new version", versions[index].label + " (copy)", (label) => {
-        const list = versions.slice();
-        list.splice(index + 1, 0, { label, text: versions[index].text });
-        save(list, index + 1, hint);
+        const result = collect();
+        if (!result) return;
+        result.list.splice(index + 1, 0, { label, text: result.list[index].text });
+        save(result.list, index + 1, hint, result.typed);
       });
     });
 
@@ -359,14 +534,9 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       new ConfirmModal(this.app, "Delete version \"" + versions[index].label + "\"?", () => {
         const list = versions.slice();
         list.splice(index, 1);
-        save(list, Math.min(index, list.length - 1), hint);
-      }).open();
+        save(list, Math.min(index, list.length - 1), hint, null);
+      }, settleSoon).open();
     });
-
-    const done = tools.createEl("button", { cls: "vs-tool vs-edit-only mod-cta", text: "Done" });
-    done.addEventListener("click", () => session && session.finish());
-    const cancel = tools.createEl("button", { cls: "vs-tool vs-edit-only", text: "Cancel" });
-    cancel.addEventListener("click", () => session && session.finish(undefined, true));
 
     let points = [];
     let dragged = null;
@@ -379,155 +549,9 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       const left = point.offsetLeft - (track.clientWidth - point.offsetWidth) / 2;
       track.scrollTo({ left, behavior: smooth ? "smooth" : "auto" });
     };
-    // Срабатывает и при первом появлении блока на экране, и при изменении ширины
-    const resize = new ResizeObserver(() => center(false));
-    resize.observe(track);
-    owner.register(() => resize.disconnect());
-
-    // Открытое сейчас поле (текст или название); finish(куда перейти, отменить ли)
-    let session = null;
-
-    const startSession = (field, finish, native = false) => {
-      let release = () => {};
-      root.addClass("is-editing");
-      // Чтобы Obsidian не перехватывал щелчки и клавиши внутри поля
-      const isolated = ["dblclick", "keydown", "paste", "cut", "copy", "drop"];
-      // Щелчки из родного редактора должны доходить до окна: по ним Obsidian закрывает свои меню
-      if (!native) isolated.push("mousedown", "click", "contextmenu");
-      for (const type of isolated) {
-        field.addEventListener(type, (e) => e.stopPropagation());
-      }
-
-      if (native) {
-        // Фокус может уйти в меню, окно или подсказку: тогда правка не заканчивается
-        field.addEventListener("focusout", () =>
-          window.setTimeout(() => {
-            const doc = field.ownerDocument;
-            if (session?.field !== field || field.contains(doc.activeElement)) return;
-            if (doc.querySelector(".menu, .modal-container, .suggestion-container, .prompt")) return;
-            session.finish();
-          })
-        );
-      } else {
-        // Область клавиш без родителя: горячие клавиши Obsidian не меняют заметку вне блока
-        const scope = new Scope();
-        release = () => this.app.keymap.popScope(scope);
-        field.addEventListener("focus", () => {
-          release();
-          this.app.keymap.pushScope(scope);
-        });
-        field.addEventListener("blur", () => {
-          release();
-          // Переключение в другое окно не завершает правку
-          if (field.ownerDocument.activeElement !== field && session?.field === field) session.finish();
-        });
-      }
-      session = { field, finish, release: () => release() };
-    };
-
-    const endSession = () => {
-      const ended = session;
-      session = null;
-      ended.release();
-      root.removeClass("is-editing");
-    };
-
-    // Переход на версию; открытое поле перед этим сохраняется
-    const go = (i) => {
-      const target = Math.max(0, Math.min(i, versions.length - 1));
-      if (session) session.finish(target);
-      else show(target);
-    };
-
-    const editText = (point) => {
-      if (session) return;
-      const index = current;
-      const hint = hintLine();
-      const original = versions[index].text;
-      // Пока текст меняется на редактор, блок не должен схлопнуться, а заметка — уехать
-      const scroller = findScroller(root);
-      const scrollTop = scroller?.scrollTop;
-      const keepScroll = () => { if (scroller) scroller.scrollTop = scrollTop; };
-      content.style.minHeight = content.offsetHeight + "px";
-      if (child) owner.removeChild(child);
-      child = null;
-      content.empty();
-
-      // Общее завершение правки для родного редактора и запасного поля
-      const commit = (text, target, cancel) => {
-        const clean = trimBlank(text.replace(/\r/g, ""));
-        if (cancel || clean === original) return show(target);
-        if (clean.split("\n").some((line) => LABEL_LINE.test(line))) {
-          navigator.clipboard.writeText(text);
-          new Notice("A line starting with === would split the version. Not saved; your text is in the clipboard.");
-          return show(target);
-        }
-        const list = versions.slice();
-        list[index] = { label: list[index].label, text: clean };
-        show(target);
-        save(list, target, hint, text);
-      };
-
-      const box = content.createDiv({ cls: "vs-native" });
-      let editor = null;
-      try {
-        editor = this.createNativeEditor(box, ctx.sourcePath, original, () => session?.field === box && session.finish());
-      } catch (error) {
-        console.error("Character Tracker: родной редактор не открылся", error);
-        box.remove();
-        new Notice("The Obsidian editor failed to open, using a plain text field.");
-      }
-      if (editor) {
-        startSession(box, (target = index, cancel = false) => {
-          const text = editor.value();
-          endSession();
-          editor.destroy();
-          commit(text, target, cancel);
-        }, true);
-        editor.focus();
-        keepScroll();
-        // Два кадра: за первый редактор измеряет строки, после второго можно искать место щелчка
-        const win = box.ownerDocument.defaultView;
-        win.requestAnimationFrame(() =>
-          win.requestAnimationFrame(() => {
-            if (session?.field !== box) return;
-            keepScroll();
-            editor.placeCursor(point);
-            content.style.minHeight = "";
-          })
-        );
-        return;
-      }
-
-      const area = content.createEl("textarea", { cls: "vs-editor" });
-      area.value = original;
-      const fit = () => {
-        area.style.height = "auto";
-        area.style.height = area.scrollHeight + 2 + "px";
-      };
-      area.addEventListener("input", fit);
-      area.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
-          e.preventDefault();
-          session.finish();
-        }
-      });
-
-      startSession(area, (target = index, cancel = false) => {
-        endSession();
-        commit(area.value, target, cancel);
-      });
-
-      fit();
-      area.focus({ preventScroll: true });
-      area.setSelectionRange(area.value.length, area.value.length);
-      keepScroll();
-      content.style.minHeight = "";
-    };
 
     const editName = (index) => {
-      if (session) return;
-      const hint = hintLine();
+      if (renaming) return;
       const original = versions[index].label;
       const point = points[index];
       // Поле нельзя вложить в кнопку, поэтому на время правки точка становится div
@@ -536,57 +560,102 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       const input = holder.createEl("input", { cls: "vs-name", type: "text" });
       input.value = original;
       point.replaceWith(holder);
+      root.addClass("is-renaming");
+      isolate(input, false);
 
+      const scope = new Scope();
+      const release = () => this.app.keymap.popScope(scope);
+      const close = () => {
+        renaming = null;
+        release();
+        root.removeClass("is-renaming");
+      };
+      const finish = (cancel, target = current) => {
+        if (renaming?.input !== input) return;
+        const label = input.value.trim();
+        close();
+        holder.replaceWith(point);
+        if (cancel || !label || label === original) {
+          go(target);
+          return settleSoon();
+        }
+        const result = collect();
+        if (!result) return;
+        result.list[index] = { label, text: result.list[index].text };
+        save(result.list, target, hintLine(), result.typed);
+      };
+      renaming = { input, index, finish, close };
+
+      input.addEventListener("focus", () => {
+        release();
+        this.app.keymap.pushScope(scope);
+      });
+      input.addEventListener("blur", () => {
+        // Переключение в другое окно не завершает правку
+        if (input.ownerDocument.activeElement !== input) finish(false);
+      });
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault();
-          session.finish(undefined, e.key === "Escape");
+          finish(e.key === "Escape");
         }
-      });
-
-      startSession(input, (target = current, cancel = false) => {
-        endSession();
-        holder.replaceWith(point);
-        const label = input.value.trim();
-        show(target);
-        if (cancel || !label || label === original) return;
-        const list = versions.slice();
-        list[index] = { label, text: list[index].text };
-        save(list, target, hint);
       });
 
       input.focus({ preventScroll: true });
       input.select();
     };
 
-    // Пока открыто поле, нажатие на точки и кнопки не должно уводить из него фокус раньше щелчка
-    for (const bar of [nav, tools]) {
-      bar.addEventListener("mousedown", (e) => {
-        if (session && e.target.tagName !== "INPUT") e.preventDefault();
-      });
-    }
-
-    content.addEventListener("click", (e) => {
-      // Ссылки, чекбоксы и прочие живые элементы работают как обычно; выделение текста тоже
-      if (e.target.closest(".vs-root") !== root) return;
-      if (e.target.closest("a, input, textarea, button, summary, label, img, audio, video, .internal-embed, .callout-title")) return;
-      if (window.getSelection().toString()) return;
-      editText({ x: e.clientX, y: e.clientY });
+    // Пока открыто поле названия, нажатие на точки не должно уводить из него фокус раньше щелчка
+    nav.addEventListener("mousedown", (e) => {
+      if (renaming && e.target.tagName !== "INPUT") e.preventDefault();
     });
 
-    // Если блок перерисовывается или заметку закрывают, набранное сохраняется
-    owner.register(() => session && session.finish());
+    // Щелчок по полю вокруг текста ставит курсор в редактор
+    content.addEventListener("mousedown", (e) => {
+      if (!editor || e.target !== content) return;
+      e.preventDefault();
+      editor.focus();
+    });
+
+    const mount = () => {
+      const box = content.createDiv({ cls: "vs-native" });
+      const text = versions[current].text;
+      try {
+        editor = this.createNativeEditor(box, ctx.sourcePath, text, settleSoon);
+      } catch (error) {
+        console.error("Character Tracker: родной редактор не открылся", error);
+        box.empty();
+        if (!this.editorFailed) new Notice("The Obsidian editor failed to open, using a plain text field.");
+        this.editorFailed = true;
+        editor = createTextarea(this.app, box, text);
+      }
+      isolate(box, editor.native);
+    };
 
     const show = (i, smooth = true) => {
       current = Math.max(0, Math.min(i, versions.length - 1));
       this.opened.set(keyOf(source), current);
+      refused = null;
 
+      // Пока меняется содержимое, блок не должен схлопываться
+      const height = content.offsetHeight || this.heights.get(keyOf(source));
+      if (height) content.style.minHeight = height + "px";
+
+      unmount();
       if (child) owner.removeChild(child);
-      child = owner.addChild(new MarkdownRenderChild(content));
+      child = null;
       content.empty();
-      content.style.minHeight = "";
-      const page = content.createDiv();
-      MarkdownRenderer.render(this.app, versions[current].text, page, ctx.sourcePath, child);
+      if (live) {
+        mount();
+      } else {
+        child = owner.addChild(new MarkdownRenderChild(content));
+        const page = content.createDiv();
+        MarkdownRenderer.render(this.app, versions[current].text, page, ctx.sourcePath, child);
+      }
+
+      // Два кадра: редактор успевает измерить строки
+      const win = root.ownerDocument.defaultView;
+      win.requestAnimationFrame(() => win.requestAnimationFrame(() => (content.style.minHeight = "")));
 
       points.forEach((p, n) => {
         p.classList.toggle("is-active", n === current);
@@ -599,6 +668,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
     };
 
     const draw = () => {
+      renaming?.close();
       track.empty();
       points = versions.map((v, i) => {
         const point = track.createEl("button", { cls: "vs-point", attr: { draggable: "true" } });
@@ -638,6 +708,56 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       show(current, false);
     };
 
+    // Узнать режим можно, только когда блок уже вставлен на страницу
+    const decide = () => {
+      if (live || !alive || !root.isConnected) return;
+      const host = root.closest(".markdown-source-view, .markdown-preview-view");
+      if (!host?.classList.contains("is-live-preview")) return;
+      live = true;
+      // Сюда же приходит фокус, вернувшийся из меню или окна куда-то вне блока
+      owner.registerDomEvent(root.ownerDocument, "focusin", settleSoon);
+      show(current, false);
+    };
+
+    // Срабатывает и при первом появлении блока на экране, и при изменении ширины
+    const resize = new ResizeObserver(() => {
+      decide();
+      center(false);
+    });
+    resize.observe(track);
+
+    // Блок перерисовывается или заметку закрывают: набранное надо успеть забрать
+    owner.register(() => {
+      alive = false;
+      resize.disconnect();
+      const typed = typedText();
+      const newName = renaming?.input.value.trim();
+      const renamed = renaming?.index;
+      renaming?.close();
+      unmount();
+
+      const list = versions.slice();
+      let changed = false;
+      if (typed !== null) {
+        const text = clean(typed);
+        if (splits(text)) {
+          navigator.clipboard.writeText(typed);
+          new Notice("A line starting with === would split the version. Not saved; your text is in the clipboard.");
+        } else {
+          list[current] = { label: list[current].label, text };
+          changed = true;
+        }
+      }
+      if (newName && newName !== list[renamed].label) {
+        list[renamed] = { label: newName, text: list[renamed].text };
+        changed = true;
+      }
+      // Писать в заметку прямо во время её перерисовки нельзя, поэтому чуть позже
+      const hint = hintLine();
+      const index = current;
+      if (changed) window.setTimeout(() => save(list, index, hint, typed, false));
+    });
+
     // Двойной щелчок ловится на всей полосе: после первого щелчка точка уезжает в середину
     track.addEventListener("dblclick", (e) => {
       if (clicked !== null && e.target.closest(".vs-point")) editName(clicked);
@@ -646,10 +766,12 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
     prev.addEventListener("click", () => go(current - 1));
     next.addEventListener("click", () => go(current + 1));
     nav.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft") { e.preventDefault(); show(current - 1); }
-      if (e.key === "ArrowRight") { e.preventDefault(); show(current + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(current - 1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); go(current + 1); }
     });
 
     draw();
+    decide();
+    queueMicrotask(decide);
   }
 };

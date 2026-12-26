@@ -6,8 +6,8 @@ Made with Claude (AI/LLM).
 
 ## Features
 
+- Edit text right inside the block with Obsidian's own editor, commands and hotkeys
 - A timeline of labeled points under the text, one per version
-- Start and finish editing text with a single click
 - Duplicate or delete a version
 - Double-click a point to rename it, drag points to reorder them
 - Everything is stored as plain text in the same note
@@ -36,14 +36,16 @@ Second version
 
 ````
 
-Each line starting with `===` begins a new version.
+A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can't use such a line inside a version's text.
 
 ## Extra info
 
+- Text is saved when you leave the Block/Note/Obsidian or use plugins buttons and timeline.
 - If you disable the plugin, all text will stay in the note as a code block.
 - If plugin for some reason fails to save, it will try to copy to clipboard
 - Text above the first `===` line is kept in the note but not shown.
 - Desktop only: not tested on mobile. And no support for it
+- In Reading view and in embedded notes (![[...]]) you can't edit the text, but the buttons and timeline still work. Dont do that unless you really need it.
 - The editor relies on an internal Obsidian API, so an Obsidian update may break it. The plugin then tries to fall back to a plain text field.
 
 ## Credits
