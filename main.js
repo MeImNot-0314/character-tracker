@@ -415,8 +415,8 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
     };
 
     // Единственное место, откуда идёт запись в заметку.
-    // fromBlock: действие сделано в самом блоке, а не уходом из него (там курсор уже стоит, где щёлкнули)
-    const save = async (list, index, hint, typed, fromBlock = true) => {
+    // park: перенести курсор заметки к блоку. Не нужно, когда его только что поставили щелчком в тексте заметки
+    const save = async (list, index, hint, typed, park = true) => {
       const scroller = findScroller(root);
       const scrollTop = scroller?.scrollTop;
       const keepScroll = () => { if (scroller) scroller.scrollTop = scrollTop; };
@@ -433,7 +433,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       source = newSource;
       versions = list;
       current = index;
-      const written = this.writeBlock(ctx.sourcePath, before.source, newSource, hint, fromBlock);
+      const written = this.writeBlock(ctx.sourcePath, before.source, newSource, hint, park);
       // Obsidian прокручивает заметку не сразу, поэтому возвращаем место и через два кадра
       const win = root.ownerDocument.defaultView;
       keepScroll();
@@ -466,7 +466,10 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
         refused = typed;
         return;
       }
-      save(result.list, current, hintLine(), result.typed, false);
+      // Фокус в тексте этой же заметки: пользователь сам выбрал, где стоять курсору.
+      // После Esc, Ctrl+Enter или ухода в другое место курсор остался бы на старой строке, и экран дёргался бы
+      const inNote = doc.activeElement?.closest(".cm-content")?.contains(root);
+      save(result.list, current, hintLine(), result.typed, !inNote);
     };
     const settleSoon = () => window.setTimeout(settle);
     root.addEventListener("focusin", hintLine);
