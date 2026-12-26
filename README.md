@@ -44,7 +44,7 @@ A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can
 |---|---|
 | `Esc` / `Ctrl + Enter` | Finish editing and save changes. |
 | `←` / `→` | Switch to the previous / next version. Click a timeline point or navigation arrow to focus on the timeline. |
-| `Ctrl + Z`  (while editing a version) | Undo text changes in the current version only. Does not switch versions. |
+| `Ctrl + Z`  (while editing a version) | Undo current text changes in the current version only. Does not switch versions. |
 | `Ctrl + Z`  (cursor on the note) | Undo the last saved changes to the versions block, including text edits and structural changes such as renaming, duplicating, deleting, or reordering versions. |
 
 ## Extra info
