@@ -38,6 +38,15 @@ Second version
 
 A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can't use such a line inside a version's text.
 
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Esc` / `Ctrl + Enter` | Finish editing and save changes. |
+| `←` / `→` | Switch to the previous / next version. Click a timeline point or navigation arrow to focus on the timeline. |
+| `Ctrl + Z`  (while editing a version) | Undo text changes in the current version only. Does not switch versions. |
+| `Ctrl + Z`  (cursor on the note) | Undo the last saved changes to the versions block, including text edits and structural changes such as renaming, duplicating, deleting, or reordering versions. |
+
 ## Extra info
 
 - Text is saved when you leave the Block/Note/Obsidian or use plugins buttons and timeline.
@@ -53,6 +62,7 @@ A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can
 The editor technique is adapted from [TaskNotes](https://github.com/callumalpass/tasknotes)  by Callum Alpass.
 TaskNotes is licensed under the MIT License.
 Copyright (c) 2025 Callum Alpass.
+
 ## License
 
 MIT
