@@ -40,13 +40,12 @@ A line like `=== Stage 1` (`===`, a space, a name) begins a new version. You can
 
 ## Extra info
 
-- Text is not saved while you type. It is saved when you leave the Block/Note/Obsidian or use its buttons and timeline.
-- In Reading view and in embedded notes (![[...]]) you can't edit the text, but the buttons and timeline still work. Dont do that unless you really need it.
-- Text can be edited only in Live Preview. In Reading view and embeds you can still switch and manage versions.
+- Text is saved when you leave the Block/Note/Obsidian or use plugins buttons and timeline.
 - If you disable the plugin, all text will stay in the note as a code block.
 - If plugin for some reason fails to save, it will try to copy to clipboard
 - Text above the first `===` line is kept in the note but not shown.
 - Desktop only: not tested on mobile. And no support for it
+- In Reading view and in embedded notes (![[...]]) you can't edit the text, but the buttons and timeline still work. Dont do that unless you really need it.
 - The editor relies on an internal Obsidian API, so an Obsidian update may break it. The plugin then tries to fall back to a plain text field.
 
 ## Credits
