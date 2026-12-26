@@ -204,6 +204,14 @@ function isolate(field, native) {
   for (const type of types) field.addEventListener(type, (e) => e.stopPropagation());
 }
 
+// Уводит курсор заметки к блоку. Иначе после записи заметка прокручивается туда, где он стоял.
+// Внутрь блока ставить нельзя: Live Preview покажет вместо него код
+function parkCursor(editor, start, end) {
+  const free = (line) => line >= 0 && line < editor.lineCount() && !/^\s*(`{3}|~{3})/.test(editor.getLine(line));
+  if (free(end + 1)) editor.setCursor({ line: end + 1, ch: 0 });
+  else if (free(start - 1)) editor.setCursor({ line: start - 1, ch: editor.getLine(start - 1).length });
+}
+
 // Ближайший прокручиваемый предок: в режиме чтения и в Live Preview он разный
 function findScroller(el) {
   for (let node = el.parentElement; node; node = node.parentElement) {
@@ -299,7 +307,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
   }
 
   // Заменяет содержимое блока в заметке. Возвращает false, если блок не найден.
-  async writeBlock(path, oldSource, newSource, hint) {
+  async writeBlock(path, oldSource, newSource, hint, park) {
     const replace = (data) => {
       const eol = data.includes("\r\n") ? "\r\n" : "\n";
       const lines = data.split(/\r?\n/);
@@ -321,6 +329,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
         { line: r.found.start, ch: 0 },
         { line: r.found.end, ch: r.lines[r.found.end].length }
       );
+      if (park) parkCursor(view.editor, r.found.start, r.found.start + r.block.length - 1);
       return true;
     }
 
@@ -405,8 +414,12 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       old.destroy();
     };
 
-    // Единственное место, откуда идёт запись в заметку
-    const save = async (list, index, hint, typed) => {
+    // Единственное место, откуда идёт запись в заметку.
+    // fromBlock: действие сделано в самом блоке, а не уходом из него (там курсор уже стоит, где щёлкнули)
+    const save = async (list, index, hint, typed, fromBlock = true) => {
+      const scroller = findScroller(root);
+      const scrollTop = scroller?.scrollTop;
+      const keepScroll = () => { if (scroller) scroller.scrollTop = scrollTop; };
       const newSource = normalize(serialize(preamble, list));
       const before = { source, versions, current };
       this.opened.set(keyOf(newSource), index);
@@ -420,7 +433,12 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       source = newSource;
       versions = list;
       current = index;
-      if (await this.writeBlock(ctx.sourcePath, before.source, newSource, hint)) {
+      const written = this.writeBlock(ctx.sourcePath, before.source, newSource, hint, fromBlock);
+      // Obsidian прокручивает заметку не сразу, поэтому возвращаем место и через два кадра
+      const win = root.ownerDocument.defaultView;
+      keepScroll();
+      win.requestAnimationFrame(() => win.requestAnimationFrame(keepScroll));
+      if (await written) {
         if (alive) draw();
         return;
       }
@@ -448,7 +466,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
         refused = typed;
         return;
       }
-      save(result.list, current, hintLine(), result.typed);
+      save(result.list, current, hintLine(), result.typed, false);
     };
     const settleSoon = () => window.setTimeout(settle);
     root.addEventListener("focusin", hintLine);
@@ -734,7 +752,7 @@ module.exports = class CharacterTrackerPlugin extends Plugin {
       // Писать в заметку прямо во время её перерисовки нельзя, поэтому чуть позже
       const hint = hintLine();
       const index = current;
-      if (changed) window.setTimeout(() => save(list, index, hint, typed));
+      if (changed) window.setTimeout(() => save(list, index, hint, typed, false));
     });
 
     // Двойной щелчок ловится на всей полосе: после первого щелчка точка уезжает в середину
