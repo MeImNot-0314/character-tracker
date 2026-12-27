@@ -3,7 +3,7 @@
   "name": "Character Tracker",
   "version": "1.2.0",
   "minAppVersion": "1.5.0",
-  "description": "Track how a character changes through your story by switching between versions of a text in one note.",
+  "description": "Track your characters development throughout the story by switching between versions of a text in a single note.",
   "author": "Sutorenja",
   "isDesktopOnly": true
 }
